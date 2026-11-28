@@ -47,12 +47,6 @@ function sidebarActive($page, $currentPage) {
             Attendance
         </a>
 
-        <a href="<?= htmlspecialchars($basePath) ?>payroll/index.php"
-           class="nav-link <?= sidebarActive('payroll', $currentPage) ?>">
-            <i class="bi bi-wallet2"></i>
-            Payroll
-        </a>
-
         <li class="nav-item">
             <a href="<?= htmlspecialchars($basePath) ?>payroll_periods.php" 
                 class="nav-link <?= sidebarActive('payroll_periods', $currentPage) ?>">
@@ -67,7 +61,31 @@ function sidebarActive($page, $currentPage) {
             Payroll Generation
         </a>
 
-        <a href="<?= htmlspecialchars($basePath) ?>reports/index.php"
+        <a href="<?= htmlspecialchars($basePath) ?>admin/payroll_review.php"
+             class="nav-link <?= sidebarActive('payroll_review', $currentPage) ?>">
+            <i class="bi bi-book"></i>
+            Payroll Review
+        </a>
+
+        <a href="<?= htmlspecialchars($basePath) ?>admin/payroll_approval.php"
+             class="nav-link <?= sidebarActive('payroll_approval', $currentPage) ?>">
+            <i class="bi bi-check2-circle"></i>
+            Payroll Approval
+        </a>
+        
+        <a href="<?= htmlspecialchars($basePath) ?>admin/payroll_release.php"
+             class="nav-link <?= sidebarActive('payroll_release', $currentPage) ?>">
+            <i class="bi bi-cash-stack"></i>
+            Payroll Release
+        </a>
+
+        <a href="<?= htmlspecialchars($basePath) ?>admin/payslip.php"
+             class="nav-link <?= sidebarActive('payslip', $currentPage) ?>">
+            <i class="bi bi-receipt"></i>
+            Payslips
+        </a>
+
+        <a href="<?= htmlspecialchars($basePath) ?>admin/reports.php"
            class="nav-link <?= sidebarActive('reports', $currentPage) ?>">
             <i class="bi bi-file-earmark-bar-graph"></i>
             Reports
