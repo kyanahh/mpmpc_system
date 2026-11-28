@@ -1,0 +1,332 @@
+
+/* =========================================
+   MPMPC MANAGEMENT SYSTEM
+   Official Blue and White Theme
+========================================= */
+
+:root {
+    --mpmpc-navy: #123B70;
+    --mpmpc-blue: #1E5AA8;
+    --mpmpc-blue-hover: #164781;
+    --mpmpc-light-blue: #EAF2FA;
+    --mpmpc-steel-blue: #D6E3F1;
+    --mpmpc-white: #FFFFFF;
+    --mpmpc-background: #F5F7FA;
+    --mpmpc-text: #263445;
+    --mpmpc-muted: #6B7280;
+    --mpmpc-border: #DCE3EA;
+}
+
+/* GENERAL */
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    background: var(--mpmpc-background);
+    color: var(--mpmpc-text);
+    font-family: Arial, Helvetica, sans-serif;
+}
+
+a {
+    text-decoration: none;
+}
+
+.main-content {
+    min-width: 0;
+    flex: 1;
+}
+
+.content-area {
+    padding: 24px;
+}
+
+/* =========================================
+   LOGIN PAGE
+========================================= */
+
+.login-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: linear-gradient(
+        135deg,
+        var(--mpmpc-light-blue),
+        var(--mpmpc-background),
+        #FFFFFF
+    );
+}
+
+.login-card {
+    width: 100%;
+    max-width: 430px;
+    padding: 35px;
+    background: var(--mpmpc-white);
+    border: 1px solid var(--mpmpc-border);
+    border-radius: 16px;
+    box-shadow: 0 10px 35px rgba(18, 59, 112, 0.10);
+}
+
+.login-logo {
+    display: block;
+    width: 140px;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto 15px;
+    object-fit: contain;
+}
+
+.login-title {
+    color: var(--mpmpc-navy);
+    font-weight: 700;
+    text-align: center;
+}
+
+.login-subtitle {
+    color: var(--mpmpc-muted);
+    text-align: center;
+}
+
+/* =========================================
+   APPLICATION LAYOUT
+========================================= */
+
+.app-wrapper {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* =========================================
+   SIDEBAR
+========================================= */
+
+.sidebar {
+    width: 250px;
+    min-width: 250px;
+    background: var(--mpmpc-navy);
+    color: var(--mpmpc-white);
+    min-height: 100vh;
+    transition: all 0.3s ease;
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 20px 15px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+.sidebar-brand img {
+    width: 58px;
+    height: 58px;
+    object-fit: contain;
+    background: var(--mpmpc-white);
+    border-radius: 50%;
+    padding: 3px;
+}
+
+.sidebar-brand-text {
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.sidebar-brand-text small {
+    display: block;
+    font-size: 11px;
+    font-weight: 400;
+    opacity: 0.8;
+}
+
+.sidebar-label {
+    padding: 20px 15px 8px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #C8D8ED;
+}
+
+.sidebar .nav-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 3px 10px;
+    padding: 11px 13px;
+    color: #FFFFFF;
+    border-radius: 8px;
+    font-size: 14px;
+    transition: 0.2s ease;
+}
+
+.sidebar .nav-link i {
+    font-size: 17px;
+    width: 20px;
+    text-align: center;
+}
+
+.sidebar .nav-link:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+}
+
+.sidebar .nav-link.active {
+    background: #FFFFFF;
+    color: var(--mpmpc-navy);
+    font-weight: 600;
+}
+
+/* =========================================
+   NAVBAR
+========================================= */
+
+.top-navbar {
+    background: #FFFFFF;
+    border-bottom: 1px solid var(--mpmpc-border);
+    padding: 12px 20px;
+}
+
+.top-navbar .navbar-title {
+    color: var(--mpmpc-navy);
+    font-weight: 700;
+}
+
+.top-navbar .nav-link {
+    color: var(--mpmpc-text);
+}
+
+/* =========================================
+   BUTTONS
+========================================= */
+
+.btn-primary {
+    background-color: var(--mpmpc-blue);
+    border-color: var(--mpmpc-blue);
+}
+
+.btn-primary:hover,
+.btn-primary:focus {
+    background-color: var(--mpmpc-blue-hover);
+    border-color: var(--mpmpc-blue-hover);
+}
+
+.btn-outline-primary {
+    color: var(--mpmpc-blue);
+    border-color: var(--mpmpc-blue);
+}
+
+.btn-outline-primary:hover {
+    background-color: var(--mpmpc-blue);
+    border-color: var(--mpmpc-blue);
+    color: #FFFFFF;
+}
+
+/* =========================================
+   DASHBOARD CARDS
+========================================= */
+
+.stat-card,
+.dashboard-card {
+    background: #FFFFFF;
+    border: 1px solid var(--mpmpc-border);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 2px 8px rgba(18, 59, 112, 0.04);
+}
+
+.stat-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(18, 59, 112, 0.08);
+}
+
+.stat-card h6 {
+    color: var(--mpmpc-muted);
+    font-size: 13px;
+    margin-bottom: 10px;
+}
+
+.stat-card h3 {
+    color: var(--mpmpc-navy);
+    font-weight: 700;
+}
+
+/* =========================================
+   TABLES
+========================================= */
+
+.table {
+    background: #FFFFFF;
+}
+
+.table thead th {
+    background: var(--mpmpc-light-blue);
+    color: var(--mpmpc-navy);
+    font-weight: 600;
+    border-bottom: 1px solid var(--mpmpc-border);
+}
+
+.table td,
+.table th {
+    vertical-align: middle;
+}
+
+/* =========================================
+   FORM CONTROLS
+========================================= */
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--mpmpc-blue);
+    box-shadow: 0 0 0 0.2rem rgba(30, 90, 168, 0.15);
+}
+
+/* =========================================
+   SECTION HEADINGS
+========================================= */
+
+.page-title {
+    color: var(--mpmpc-navy);
+    font-weight: 700;
+}
+
+.section-title {
+    color: var(--mpmpc-navy);
+    font-weight: 600;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 768px) {
+
+    .sidebar {
+        position: fixed;
+        left: -260px;
+        top: 0;
+        z-index: 1050;
+        width: 250px;
+        height: 100vh;
+        overflow-y: auto;
+    }
+
+    .sidebar.show {
+        left: 0;
+    }
+
+    .content-area {
+        padding: 15px;
+    }
+
+    .login-card {
+        padding: 25px;
+    }
+}
