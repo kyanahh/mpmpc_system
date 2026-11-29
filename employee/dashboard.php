@@ -89,6 +89,45 @@ if ($payrollStmt) {
     $payrollError = true;
 }
 
+
+/* --------------------------------------------------
+   LATEST EMPLOYEE ANNOUNCEMENTS
+-------------------------------------------------- */
+
+$latestAnnouncements = [];
+$announcementCount = 0;
+
+$announcementStmt = $conn->prepare("
+    SELECT
+        announcement_id,
+        title,
+        content,
+        category,
+        is_pinned,
+        publish_date
+    FROM announcements
+    WHERE status = 'Published'
+      AND publish_date <= NOW()
+    ORDER BY is_pinned DESC, publish_date DESC
+    LIMIT 5
+");
+
+if ($announcementStmt) {
+
+    $announcementStmt->execute();
+
+    $announcementResult = $announcementStmt->get_result();
+
+    while ($announcementRow = $announcementResult->fetch_assoc()) {
+        $latestAnnouncements[] = $announcementRow;
+    }
+
+    $announcementStmt->close();
+}
+
+$announcementCount = count($latestAnnouncements);
+
+
 // --------------------------------------------------
 // COUNT RELEASED PAYROLL RECORDS
 // --------------------------------------------------
@@ -443,10 +482,12 @@ require_once 'includes/layout_header.php';
             </div>
         </div>
 
-        <!-- ANNOUNCEMENTS PLACEHOLDER -->
+        
+        <!-- ANNOUNCEMENTS -->
         <div class="employee-card">
 
             <div class="employee-card-header">
+
                 <h5>
                     <i class="bi bi-megaphone me-2 text-primary"></i>
                     Announcements
@@ -455,20 +496,127 @@ require_once 'includes/layout_header.php';
                 <a href="announcements.php" class="small fw-semibold">
                     View All
                 </a>
+
             </div>
 
             <div class="employee-card-body">
 
-                <div class="employee-empty-state">
-                    <i class="bi bi-megaphone"></i>
-                    <h6 class="fw-semibold">Announcements</h6>
-                    <p class="mb-0">
-                        Company announcements will appear here.
-                    </p>
-                </div>
+                <?php if (!empty($latestAnnouncements)): ?>
+
+                    <div class="d-flex flex-column gap-3">
+
+                        <?php foreach ($latestAnnouncements as $announcement): ?>
+
+                            <div class="border rounded-3 p-3">
+
+                                <!-- ANNOUNCEMENT HEADER -->
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+
+                                    <div class="flex-grow-1">
+
+                                        <h6 class="fw-bold mb-1">
+
+                                            <?php if ($announcement['is_pinned']): ?>
+
+                                                <i class="bi bi-pin-fill text-primary me-1"></i>
+
+                                            <?php endif; ?>
+
+                                            <?= employee_dashboard_escape($announcement['title']) ?>
+
+                                        </h6>
+
+                                        <div class="d-flex flex-wrap align-items-center gap-2">
+
+                                            <span class="employee-badge employee-badge-info">
+
+                                                <?= employee_dashboard_escape(
+                                                    $announcement['category'] ?? 'General'
+                                                ) ?>
+
+                                            </span>
+
+                                            <?php if ($announcement['is_pinned']): ?>
+
+                                                <span class="employee-badge employee-badge-warning">
+                                                    Pinned
+                                                </span>
+
+                                            <?php endif; ?>
+
+                                        </div>
+
+                                    </div>
+
+                                </div>
+
+                                <!-- ANNOUNCEMENT CONTENT -->
+                                <p class="text-muted small mb-2"
+                                style="white-space:pre-wrap;word-break:break-word;">
+
+                                    <?= employee_dashboard_escape(
+                                        mb_substr($announcement['content'], 0, 180)
+                                    ) ?>
+
+                                    <?php if (mb_strlen($announcement['content']) > 180): ?>
+                                        ...
+                                    <?php endif; ?>
+
+                                </p>
+
+                                <!-- DATE -->
+                                <div class="small text-muted">
+
+                                    <i class="bi bi-calendar3 me-1"></i>
+
+                                    <?= !empty($announcement['publish_date'])
+                                        ? date(
+                                            'M d, Y h:i A',
+                                            strtotime($announcement['publish_date'])
+                                        )
+                                        : 'Date unavailable' ?>
+
+                                </div>
+
+                            </div>
+
+                        <?php endforeach; ?>
+
+                    </div>
+
+                    <div class="mt-3 text-center">
+
+                        <a href="announcements.php" class="employee-btn-outline">
+
+                            <i class="bi bi-megaphone me-1"></i>
+                            View All Announcements
+
+                        </a>
+
+                    </div>
+
+                <?php else: ?>
+
+                    <div class="employee-empty-state">
+
+                        <i class="bi bi-megaphone"></i>
+
+                        <h6 class="fw-semibold">
+                            No Announcements Yet
+                        </h6>
+
+                        <p class="mb-0">
+                            Published company announcements will appear here.
+                        </p>
+
+                    </div>
+
+                <?php endif; ?>
 
             </div>
+
         </div>
+        <!-- END ANNOUNCEMENTS -->
 
     </div>
 

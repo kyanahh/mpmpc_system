@@ -103,6 +103,12 @@ function sidebarActive($page, $currentPage) {
             Attendance Predictions
         </a>
 
+        <a href="<?= htmlspecialchars($basePath) ?>announcements.php"
+           class="nav-link <?= sidebarActive('announcements', $currentPage) ?>">
+            <i class="bi bi-bell"></i>
+            Announcements
+        </a>
+
     </nav>
 
     <!-- ADMINISTRATION -->
