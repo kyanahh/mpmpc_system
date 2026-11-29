@@ -47,6 +47,12 @@ function sidebarActive($page, $currentPage) {
             Attendance
         </a>
 
+        <a href="<?= htmlspecialchars($basePath) ?>leave-management.php"
+           class="nav-link <?= sidebarActive('leave-management', $currentPage) ?>">
+            <i class="bi bi-calendar-x"></i>
+            Leave Management
+        </a>
+
         <li class="nav-item">
             <a href="<?= htmlspecialchars($basePath) ?>payroll_periods.php" 
                 class="nav-link <?= sidebarActive('payroll_periods', $currentPage) ?>">
