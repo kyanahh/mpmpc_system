@@ -21,7 +21,7 @@ function redirectByRole($role)
             header("Location: payroll_staff/dashboard.php");
             exit;
 
-        case 'Employee':
+        case 'Management':
             header("Location: employee/dashboard.php");
             exit;
 
