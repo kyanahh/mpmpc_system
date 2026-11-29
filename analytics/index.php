@@ -1108,6 +1108,54 @@ include '../includes/header.php';
 
         </div>
 
+        <!-- =================================================
+            AI ATTENDANCE PREDICTION LINK
+        ================================================== -->
+
+        <div class="card border-0 shadow-sm mb-4">
+
+            <div class="card-body">
+
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+
+                    <div class="d-flex align-items-center gap-3">
+
+                        <div class="bg-primary bg-opacity-10 text-primary
+                                    rounded p-3">
+
+                            <i class="bi bi-robot fs-3"></i>
+
+                        </div>
+
+                        <div>
+
+                            <h5 class="fw-bold mb-1">
+                                AI Attendance Prediction
+                            </h5>
+
+                            <p class="text-muted mb-0">
+                                View machine-learning-based absence risk
+                                forecasts generated using historical attendance patterns.
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                    <a href="../attendance_predictions.php"
+                    class="btn btn-primary">
+
+                        <i class="bi bi-graph-up-arrow me-2"></i>
+                        View AI Predictions
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        </div>
+
         <!-- FILTER -->
 
         <div class="card border-0 shadow-sm mb-4">
