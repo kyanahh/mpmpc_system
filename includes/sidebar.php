@@ -97,6 +97,12 @@ function sidebarActive($page, $currentPage) {
             AI Analytics
         </a>
 
+        <a href="<?= htmlspecialchars($basePath) ?>attendance_predictions.php"
+           class="nav-link <?= sidebarActive('attendance_predictions', $currentPage) ?>">
+            <i class="bi bi-robot"></i>
+            Attendance Predictions
+        </a>
+
     </nav>
 
     <!-- ADMINISTRATION -->
