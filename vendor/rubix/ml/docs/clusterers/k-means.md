@@ -1,0 +1,60 @@
+<span style="float:right;"><a href="https://github.com/RubixML/ML/blob/master/src/Clusterers/KMeans.php">[source]</a></span>
+
+# K Means
+
+A fast online centroid-based hard clustering algorithm capable of grouping linearly separable data points given some prior knowledge of the target number of clusters (defined by *k*). K Means is trained using adaptive Mini Batch Gradient Descent and minimizes the inertia cost function at each epoch. Inertia is defined as the average sum of distances between each sample and its nearest cluster centroid.
+
+**Interfaces:** [Estimator](../estimator.md), [Learner](../learner.md), [Online](../online.md), [Probabilistic](../probabilistic.md), [Persistable](../persistable.md), [Verbose](../verbose.md)
+
+**Data Type Compatibility:** Continuous
+
+## Parameters
+
+| # | Name | Default | Type | Description |
+| --- | --- | --- | --- | --- |
+| 1 | k | | int | The number of target clusters. |
+| 2 | batchSize | 128 | int | The size of each mini batch in samples. |
+| 3 | epochs | 300 | int | The maximum number of training rounds to execute. |
+| 4 | minChange | 1e-4 | float | The minimum change in the inertia for training to continue. |
+| 5 | kernel | Euclidean | Distance | The distance kernel used to compute the distance between sample points. |
+| 6 | seeder | PlusPlus | Seeder | The seeder used to initialize the cluster centroids. |
+
+## Example
+
+```php
+use Rubix\ML\Clusterers\KMeans;
+use Rubix\ML\Kernels\Distance\Euclidean;
+use Rubix\ML\Clusterers\Seeders\PlusPlus;
+
+$estimator = new KMeans(3, 128, 300, 10.0, new Euclidean(), new PlusPlus());
+```
+
+## Additional Methods
+
+Return the *k* computed centroids of the training set.
+
+```php
+public centroids() : array[]
+```
+
+Return the number of training samples that each centroid is responsible for.
+
+```php
+public sizes() : int[]
+```
+
+Return the loss for each epoch from the last training session.
+
+```php
+public losses() : float[]|null
+```
+
+Return the progress table combining every epoch recorded during the last training session — the inertia at each epoch — into a single ordered sequence.
+
+```php
+public progress() : iterable
+```
+
+## References
+
+[^1]: D. Sculley. (2010). Web-Scale K-Means Clustering.

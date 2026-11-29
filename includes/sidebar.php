@@ -130,12 +130,6 @@ function sidebarActive($page, $currentPage) {
                 SSS Contributions
             </a>
 
-            <a href="<?= htmlspecialchars($basePath) ?>admin/audit_logs.php"
-               class="nav-link <?= sidebarActive('audit_logs', $currentPage) ?>">
-                <i class="bi bi-shield-check"></i>
-                Audit Logs
-            </a>
-
         </nav>
 
     <?php endif; ?>

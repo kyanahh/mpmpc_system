@@ -322,11 +322,9 @@ $employeeQuery = "
         d.department_name
 
     ORDER BY
-        absent_count DESC,
-        late_count DESC,
-        late_minutes DESC
-
-    LIMIT 20
+    absent_count DESC,
+    late_count DESC,
+    late_minutes DESC
 ";
 
 $stmt = $conn->prepare($employeeQuery);
@@ -549,43 +547,511 @@ if ($totalRecords > 0) {
 }
 
 /* =========================================================
-   EMPLOYEE PATTERN FLAGS
+   EMPLOYEE ATTENDANCE RISK SCORE
 
-   Rule-based indicators:
-   - 3 or more late records
-   - 2 or more absent records
+   Rule-based attendance risk assessment:
+   - Late records: Maximum 30 points
+   - Absences: Maximum 30 points
+   - Incomplete records: Maximum 15 points
+   - Late minutes: Maximum 15 points
+   - Undertime minutes: Maximum 10 points
 
-   These are screening indicators, not disciplinary conclusions.
+   Maximum score: 100
+
+   This is a screening tool, not a disciplinary decision
+   or a validated predictive machine-learning model.
 ========================================================= */
 
 foreach ($employeePatterns as &$employee) {
 
     $employee['pattern_flags'] = [];
 
-    if ((int)$employee['late_count'] >= 3) {
+    $lateCount = (int)$employee['late_count'];
+    $absentCount = (int)$employee['absent_count'];
+    $incompleteCount = (int)$employee['incomplete_count'];
+    $lateMinutes = (int)$employee['late_minutes'];
+    $undertimeMinutes = (int)$employee['undertime_minutes'];
+
+    /* =========================================
+       1. LATE RECORD SCORE - MAXIMUM 30
+    ========================================= */
+
+    if ($lateCount >= 4) {
+        $lateRecordScore = 30;
+    } elseif ($lateCount == 3) {
+        $lateRecordScore = 20;
+    } elseif ($lateCount == 2) {
+        $lateRecordScore = 10;
+    } elseif ($lateCount == 1) {
+        $lateRecordScore = 5;
+    } else {
+        $lateRecordScore = 0;
+    }
+
+    /* =========================================
+       2. ABSENCE SCORE - MAXIMUM 30
+    ========================================= */
+
+    if ($absentCount >= 3) {
+        $absenceScore = 30;
+    } elseif ($absentCount == 2) {
+        $absenceScore = 25;
+    } elseif ($absentCount == 1) {
+        $absenceScore = 15;
+    } else {
+        $absenceScore = 0;
+    }
+
+    /* =========================================
+       3. INCOMPLETE ATTENDANCE - MAXIMUM 15
+    ========================================= */
+
+    if ($incompleteCount >= 3) {
+        $incompleteScore = 15;
+    } elseif ($incompleteCount == 2) {
+        $incompleteScore = 10;
+    } elseif ($incompleteCount == 1) {
+        $incompleteScore = 5;
+    } else {
+        $incompleteScore = 0;
+    }
+
+    /* =========================================
+       4. LATE MINUTES SCORE - MAXIMUM 15
+    ========================================= */
+
+    if ($lateMinutes > 60) {
+        $lateMinutesScore = 15;
+    } elseif ($lateMinutes > 30) {
+        $lateMinutesScore = 10;
+    } elseif ($lateMinutes > 0) {
+        $lateMinutesScore = 5;
+    } else {
+        $lateMinutesScore = 0;
+    }
+
+    /* =========================================
+       5. UNDERTIME SCORE - MAXIMUM 10
+    ========================================= */
+
+    if ($undertimeMinutes > 60) {
+        $undertimeScore = 10;
+    } elseif ($undertimeMinutes > 0) {
+        $undertimeScore = 5;
+    } else {
+        $undertimeScore = 0;
+    }
+
+    /* =========================================
+       COMPUTE TOTAL RISK SCORE
+    ========================================= */
+
+    $totalRiskScore =
+        $lateRecordScore +
+        $absenceScore +
+        $incompleteScore +
+        $lateMinutesScore +
+        $undertimeScore;
+
+    $totalRiskScore = min(100, $totalRiskScore);
+
+    $employee['risk_score'] = $totalRiskScore;
+
+    /* =========================================
+       CLASSIFY ATTENDANCE RISK
+    ========================================= */
+
+    if ($totalRiskScore >= 60) {
+
+        $employee['risk_level'] = 'Critical';
+        $employee['risk_color'] = 'danger';
+
+    } elseif ($totalRiskScore >= 40) {
+
+        $employee['risk_level'] = 'High';
+        $employee['risk_color'] = 'warning';
+
+    } elseif ($totalRiskScore >= 20) {
+
+        $employee['risk_level'] = 'Moderate';
+        $employee['risk_color'] = 'info';
+
+    } else {
+
+        $employee['risk_level'] = 'Low';
+        $employee['risk_color'] = 'success';
+    }
+
+    /* =========================================
+       EXISTING PATTERN INDICATORS
+    ========================================= */
+
+    if ($lateCount >= 3) {
 
         $employee['pattern_flags'][] =
             'Repeated lateness (' .
-            (int)$employee['late_count'] .
+            $lateCount .
             ' records)';
     }
 
-    if ((int)$employee['absent_count'] >= 2) {
+    if ($absentCount >= 2) {
 
         $employee['pattern_flags'][] =
             'Repeated absences (' .
-            (int)$employee['absent_count'] .
+            $absentCount .
             ' records)';
     }
 
-    if ((int)$employee['incomplete_count'] >= 3) {
+    if ($incompleteCount >= 3) {
 
         $employee['pattern_flags'][] =
             'Repeated incomplete attendance';
     }
+
+    if ($lateMinutes > 60) {
+
+        $employee['pattern_flags'][] =
+            'Accumulated late minutes exceed 60';
+    }
+
+    if ($undertimeMinutes > 60) {
+
+        $employee['pattern_flags'][] =
+            'Accumulated undertime exceeds 60 minutes';
+    }
+
+    /* =========================================
+       RISK SCORE BREAKDOWN
+    ========================================= */
+
+    $employee['risk_breakdown'] = [
+        'late_records' => $lateRecordScore,
+        'absences' => $absenceScore,
+        'incomplete' => $incompleteScore,
+        'late_minutes' => $lateMinutesScore,
+        'undertime' => $undertimeScore
+    ];
 }
 
 unset($employee);
+
+/* =========================================================
+   SORT EMPLOYEES BY ATTENDANCE RISK SCORE
+========================================================= */
+
+usort($employeePatterns, function ($a, $b) {
+
+    return $b['risk_score'] <=> $a['risk_score'];
+});
+
+
+/* =========================================================
+   ATTENDANCE RISK SUMMARY
+========================================================= */
+
+$riskSummary = [
+    'Low' => 0,
+    'Moderate' => 0,
+    'High' => 0,
+    'Critical' => 0
+];
+
+foreach ($employeePatterns as $employee) {
+
+    $riskLevel = $employee['risk_level'] ?? 'Low';
+
+    if (isset($riskSummary[$riskLevel])) {
+        $riskSummary[$riskLevel]++;
+    }
+}
+
+$totalRiskEmployees = array_sum($riskSummary);
+
+/* =========================================================
+   AUTOMATED ATTENDANCE RISK INSIGHTS
+========================================================= */
+
+$riskInsights = [];
+
+/* =========================================================
+   1. OVERALL RISK DISTRIBUTION
+========================================================= */
+
+if ($totalRiskEmployees > 0) {
+
+    $highRiskTotal =
+        $riskSummary['High'] +
+        $riskSummary['Critical'];
+
+    $highRiskPercentage = round(
+        ($highRiskTotal / $totalRiskEmployees) * 100,
+        2
+    );
+
+    if ($highRiskTotal > 0) {
+
+        $riskInsights[] = [
+
+            'type' => 'warning',
+
+            'title' => 'Employees Requiring Attendance Attention',
+
+            'message' =>
+                $highRiskTotal .
+                ' employee(s) are classified as High or Critical risk, representing ' .
+                $highRiskPercentage .
+                '% of the employees assessed. Management may review their attendance records and provide appropriate support.'
+        ];
+
+    } else {
+
+        $riskInsights[] = [
+
+            'type' => 'success',
+
+            'title' => 'Low High-Risk Employee Count',
+
+            'message' =>
+                'No employees are currently classified as High or Critical risk within the selected attendance period. Continue monitoring attendance patterns.'
+        ];
+    }
+}
+
+/* =========================================================
+   2. CRITICAL RISK EMPLOYEES
+========================================================= */
+
+$criticalEmployees = [];
+
+foreach ($employeePatterns as $employee) {
+
+    if (($employee['risk_level'] ?? '') === 'Critical') {
+
+        $criticalEmployees[] = $employee;
+    }
+}
+
+if (!empty($criticalEmployees)) {
+
+    $criticalNames = [];
+
+    foreach ($criticalEmployees as $employee) {
+
+        $criticalNames[] = attendanceAnalyticsName($employee);
+    }
+
+    $riskInsights[] = [
+
+        'type' => 'danger',
+
+        'title' => 'Critical Attendance Risk Detected',
+
+        'message' =>
+            'The following employee(s) have Critical attendance risk scores: ' .
+            implode(', ', $criticalNames) .
+            '. Management may prioritize reviewing their attendance records and the circumstances surrounding these patterns.'
+    ];
+}
+
+/* =========================================================
+   3. HIGH RISK EMPLOYEES
+========================================================= */
+
+$highRiskEmployees = [];
+
+foreach ($employeePatterns as $employee) {
+
+    if (($employee['risk_level'] ?? '') === 'High') {
+
+        $highRiskEmployees[] = $employee;
+    }
+}
+
+if (!empty($highRiskEmployees)) {
+
+    $highNames = [];
+
+    foreach ($highRiskEmployees as $employee) {
+
+        $highNames[] = attendanceAnalyticsName($employee);
+    }
+
+    $riskInsights[] = [
+
+        'type' => 'warning',
+
+        'title' => 'High Attendance Risk Detected',
+
+        'message' =>
+            'Employees classified as High risk include: ' .
+            implode(', ', $highNames) .
+            '. Consider monitoring their attendance and discussing possible attendance-related concerns.'
+    ];
+}
+
+/* =========================================================
+   4. REPEATED LATENESS
+========================================================= */
+
+$repeatedLateEmployees = [];
+
+foreach ($employeePatterns as $employee) {
+
+    if ((int)$employee['late_count'] >= 3) {
+
+        $repeatedLateEmployees[] = $employee;
+    }
+}
+
+if (!empty($repeatedLateEmployees)) {
+
+    $lateNames = [];
+
+    foreach ($repeatedLateEmployees as $employee) {
+
+        $lateNames[] =
+            attendanceAnalyticsName($employee) .
+            ' (' .
+            (int)$employee['late_count'] .
+            ' late records)';
+    }
+
+    $riskInsights[] = [
+
+        'type' => 'info',
+
+        'title' => 'Repeated Lateness Pattern',
+
+        'message' =>
+            count($repeatedLateEmployees) .
+            ' employee(s) recorded at least three late attendance records: ' .
+            implode(', ', $lateNames) .
+            '. Management may review their attendance schedules and identify possible causes.'
+    ];
+}
+
+/* =========================================================
+   5. REPEATED ABSENCES
+========================================================= */
+
+$repeatedAbsentEmployees = [];
+
+foreach ($employeePatterns as $employee) {
+
+    if ((int)$employee['absent_count'] >= 2) {
+
+        $repeatedAbsentEmployees[] = $employee;
+    }
+}
+
+if (!empty($repeatedAbsentEmployees)) {
+
+    $absentNames = [];
+
+    foreach ($repeatedAbsentEmployees as $employee) {
+
+        $absentNames[] =
+            attendanceAnalyticsName($employee) .
+            ' (' .
+            (int)$employee['absent_count'] .
+            ' absences)';
+    }
+
+    $riskInsights[] = [
+
+        'type' => 'danger',
+
+        'title' => 'Repeated Absence Pattern',
+
+        'message' =>
+            count($repeatedAbsentEmployees) .
+            ' employee(s) recorded at least two absences within the selected period: ' .
+            implode(', ', $absentNames) .
+            '. Management may verify the records and review any documented reasons for these absences.'
+    ];
+}
+
+/* =========================================================
+   6. INCOMPLETE ATTENDANCE
+========================================================= */
+
+$repeatedIncompleteEmployees = [];
+
+foreach ($employeePatterns as $employee) {
+
+    if ((int)$employee['incomplete_count'] >= 3) {
+
+        $repeatedIncompleteEmployees[] = $employee;
+    }
+}
+
+if (!empty($repeatedIncompleteEmployees)) {
+
+    $incompleteNames = [];
+
+    foreach ($repeatedIncompleteEmployees as $employee) {
+
+        $incompleteNames[] =
+            attendanceAnalyticsName($employee) .
+            ' (' .
+            (int)$employee['incomplete_count'] .
+            ' incomplete records)';
+    }
+
+    $riskInsights[] = [
+
+        'type' => 'info',
+
+        'title' => 'Incomplete Attendance Records',
+
+        'message' =>
+            count($repeatedIncompleteEmployees) .
+            ' employee(s) have at least three incomplete attendance records: ' .
+            implode(', ', $incompleteNames) .
+            '. Verify missing time-in or time-out entries and ensure attendance records are properly completed.'
+    ];
+}
+
+/* =========================================================
+   7. MANAGEMENT RECOMMENDATION
+========================================================= */
+
+if ($riskSummary['Critical'] > 0) {
+
+    $riskInsights[] = [
+
+        'type' => 'danger',
+
+        'title' => 'Recommended Management Action',
+
+        'message' =>
+            'Prioritize reviewing Critical risk attendance records, verify the accuracy of the records, and consider confidential discussions with affected employees to identify possible causes and appropriate support.'
+    ];
+
+} elseif ($riskSummary['High'] > 0) {
+
+    $riskInsights[] = [
+
+        'type' => 'warning',
+
+        'title' => 'Recommended Management Action',
+
+        'message' =>
+            'Monitor High risk employees regularly, review recurring attendance patterns, and consider appropriate preventive measures before the patterns become more frequent.'
+    ];
+
+} elseif ($totalRiskEmployees > 0) {
+
+    $riskInsights[] = [
+
+        'type' => 'success',
+
+        'title' => 'Recommended Management Action',
+
+        'message' =>
+            'Maintain regular attendance monitoring, recognize employees with consistent attendance, and continue reviewing attendance data for emerging patterns.'
+    ];
+}
 
 /* =========================================================
    HELPER
@@ -1183,6 +1649,238 @@ include '../includes/header.php';
 
         </div>
 
+        <!-- =====================================================
+            ATTENDANCE RISK SUMMARY
+        ===================================================== -->
+
+        <div class="row mb-4">
+
+            <!-- LOW RISK -->
+
+            <div class="col-md-3 mb-3">
+
+                <div class="card border-start border-success border-4 shadow-sm h-100">
+
+                    <div class="card-body">
+
+                        <div class="text-muted small">
+                            Low Risk
+                        </div>
+
+                        <h3 class="fw-bold text-success mb-1">
+
+                            <?= (int)$riskSummary['Low'] ?>
+
+                        </h3>
+
+                        <small class="text-muted">
+                            Score: 0–19
+                        </small>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- MODERATE RISK -->
+
+            <div class="col-md-3 mb-3">
+
+                <div class="card border-start border-info border-4 shadow-sm h-100">
+
+                    <div class="card-body">
+
+                        <div class="text-muted small">
+                            Moderate Risk
+                        </div>
+
+                        <h3 class="fw-bold text-info mb-1">
+
+                            <?= (int)$riskSummary['Moderate'] ?>
+
+                        </h3>
+
+                        <small class="text-muted">
+                            Score: 20–39
+                        </small>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- HIGH RISK -->
+
+            <div class="col-md-3 mb-3">
+
+                <div class="card border-start border-warning border-4 shadow-sm h-100">
+
+                    <div class="card-body">
+
+                        <div class="text-muted small">
+                            High Risk
+                        </div>
+
+                        <h3 class="fw-bold text-warning mb-1">
+
+                            <?= (int)$riskSummary['High'] ?>
+
+                        </h3>
+
+                        <small class="text-muted">
+                            Score: 40–59
+                        </small>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- CRITICAL RISK -->
+
+            <div class="col-md-3 mb-3">
+
+                <div class="card border-start border-danger border-4 shadow-sm h-100">
+
+                    <div class="card-body">
+
+                        <div class="text-muted small">
+                            Critical Risk
+                        </div>
+
+                        <h3 class="fw-bold text-danger mb-1">
+
+                            <?= (int)$riskSummary['Critical'] ?>
+
+                        </h3>
+
+                        <small class="text-muted">
+                            Score: 60–100
+                        </small>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- TOTAL EMPLOYEES ASSESSED -->
+
+        <div class="alert alert-light border mb-4">
+
+            <i class="bi bi-people me-2"></i>
+
+            <strong>Total Employees Assessed:</strong>
+
+            <?= (int)$totalRiskEmployees ?>
+
+            <span class="text-muted ms-2">
+                Based on the selected attendance date range.
+            </span>
+
+        </div>
+
+                <!-- =====================================================
+            ATTENDANCE RISK DISTRIBUTION CHART
+        ===================================================== -->
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-white">
+
+                <h5 class="mb-0 fw-bold">
+
+                    <i class="bi bi-bar-chart-fill me-2"></i>
+                    Attendance Risk Distribution
+
+                </h5>
+
+            </div>
+
+            <div class="card-body">
+
+                <div style="height:350px;">
+
+                    <canvas id="attendanceRiskChart"></canvas>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <!-- =====================================================
+            AUTOMATED ATTENDANCE RISK INSIGHTS
+        ===================================================== -->
+
+        <div class="card shadow-sm mb-4">
+
+            <div class="card-header bg-white">
+
+                <h5 class="mb-0 fw-bold">
+
+                    <i class="bi bi-lightbulb-fill me-2"></i>
+
+                    Automated Attendance Risk Insights
+
+                </h5>
+
+            </div>
+
+            <div class="card-body">
+
+                <?php if (empty($riskInsights)): ?>
+
+                    <div class="alert alert-light border mb-0">
+
+                        <i class="bi bi-info-circle me-2"></i>
+
+                        No attendance risk insights are available
+                        for the selected date range.
+
+                    </div>
+
+                <?php else: ?>
+
+                    <?php foreach ($riskInsights as $insight): ?>
+
+                        <div class="alert alert-<?= htmlspecialchars(
+                            $insight['type']
+                        ) ?> mb-3">
+
+                            <h6 class="fw-bold mb-2">
+
+                                <i class="bi bi-exclamation-circle me-2"></i>
+
+                                <?= htmlspecialchars(
+                                    $insight['title']
+                                ) ?>
+
+                            </h6>
+
+                            <div>
+
+                                <?= htmlspecialchars(
+                                    $insight['message']
+                                ) ?>
+
+                            </div>
+
+                        </div>
+
+                    <?php endforeach; ?>
+
+                <?php endif; ?>
+
+            </div>
+
+        </div>
+
         <!-- EMPLOYEE PATTERN ANALYSIS -->
 
         <div class="card border-0 shadow-sm mb-4">
@@ -1201,9 +1899,7 @@ include '../includes/header.php';
                     <table class="table table-bordered table-hover align-middle">
 
                         <thead class="table-light">
-
                             <tr>
-
                                 <th>Employee Code</th>
                                 <th>Employee Name</th>
                                 <th>Department</th>
@@ -1211,10 +1907,10 @@ include '../includes/header.php';
                                 <th>Absent</th>
                                 <th>Incomplete</th>
                                 <th>Late Minutes</th>
+                                <th>Risk Score</th>
+                                <th>Risk Level</th>
                                 <th>Pattern Indicators</th>
-
                             </tr>
-
                         </thead>
 
                         <tbody>
@@ -1281,6 +1977,34 @@ include '../includes/header.php';
 
                                         </td>
 
+                                        <!-- ATTENDANCE RISK SCORE -->
+
+                                        <td class="text-center">
+
+                                            <span class="fw-bold">
+
+                                                <?= (int)$employee['risk_score'] ?>/100
+
+                                            </span>
+
+                                        </td>
+
+                                        <!-- RISK LEVEL -->
+
+                                        <td class="text-center">
+
+                                            <span class="badge bg-<?= htmlspecialchars(
+                                                $employee['risk_color']
+                                            ) ?>">
+
+                                                <?= htmlspecialchars(
+                                                    $employee['risk_level']
+                                                ) ?>
+
+                                            </span>
+
+                                        </td>
+
                                         <td>
 
                                             <?php if (!empty($employee['pattern_flags'])): ?>
@@ -1313,7 +2037,7 @@ include '../includes/header.php';
 
                                 <tr>
 
-                                    <td colspan="8"
+                                    <td colspan="10"
                                         class="text-center text-muted">
 
                                         No employee attendance records available.
@@ -1722,6 +2446,135 @@ if (departmentCanvas) {
 
                 y: {
                     beginAtZero: true
+                }
+
+            }
+
+        }
+
+    });
+
+}
+
+</script>
+
+<!-- =====================================================
+     ATTENDANCE RISK DISTRIBUTION CHART
+===================================================== -->
+
+<script>
+
+const attendanceRiskLabels = [
+    'Low Risk',
+    'Moderate Risk',
+    'High Risk',
+    'Critical Risk'
+];
+
+const attendanceRiskData = [
+    <?= (int)$riskSummary['Low'] ?>,
+    <?= (int)$riskSummary['Moderate'] ?>,
+    <?= (int)$riskSummary['High'] ?>,
+    <?= (int)$riskSummary['Critical'] ?>
+];
+
+const attendanceRiskCanvas =
+    document.getElementById('attendanceRiskChart');
+
+if (attendanceRiskCanvas) {
+
+    new Chart(attendanceRiskCanvas, {
+
+        type: 'bar',
+
+        data: {
+
+            labels: attendanceRiskLabels,
+
+            datasets: [{
+
+                label: 'Number of Employees',
+
+                data: attendanceRiskData,
+
+                backgroundColor: [
+                    '#198754',
+                    '#0dcaf0',
+                    '#ffc107',
+                    '#dc3545'
+                ],
+
+                borderWidth: 1,
+
+                borderRadius: 6
+
+            }]
+
+        },
+
+        options: {
+
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            plugins: {
+
+                legend: {
+
+                    display: false
+
+                },
+
+                tooltip: {
+
+                    callbacks: {
+
+                        label: function(context) {
+
+                            return context.parsed.y +
+                                ' employee(s)';
+
+                        }
+
+                    }
+
+                }
+
+            },
+
+            scales: {
+
+                y: {
+
+                    beginAtZero: true,
+
+                    ticks: {
+
+                        precision: 0
+
+                    },
+
+                    title: {
+
+                        display: true,
+
+                        text: 'Number of Employees'
+
+                    }
+
+                },
+
+                x: {
+
+                    title: {
+
+                        display: true,
+
+                        text: 'Attendance Risk Level'
+
+                    }
+
                 }
 
             }

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  backupGlobals="false"
+  bootstrap="vendor/autoload.php"
+  cacheDirectory="runtime"
+  colors="true"
+  displayDetailsOnTestsThatTriggerDeprecations="true"
+  displayDetailsOnTestsThatTriggerNotices="true"
+  displayDetailsOnTestsThatTriggerWarnings="true"
+  displayDetailsOnTestsThatTriggerErrors="true"
+  displayDetailsOnSkippedTests="true"
+  processIsolation="false"
+  stopOnFailure="false"
+  testdox="false"
+  xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+>
+  <source>
+    <include>
+      <directory suffix=".php">src</directory>
+    </include>
+  </source>
+  <testsuites>
+    <testsuite name="Anomaly Detectors">
+      <directory>tests/AnomalyDetectors</directory>
+    </testsuite>
+    <testsuite name="Backends">
+      <directory>tests/Backends</directory>
+    </testsuite>
+    <testsuite name="Base">
+      <directory>tests/Base</directory>
+    </testsuite>
+    <testsuite name="Classifiers">
+      <directory>tests/Classifiers</directory>
+    </testsuite>
+    <testsuite name="Clusterers">
+      <directory>tests/Clusterers</directory>
+    </testsuite>
+    <testsuite name="Cross Validation">
+      <directory>tests/CrossValidation</directory>
+    </testsuite>
+    <testsuite name="Datasets">
+      <directory>tests/Datasets</directory>
+    </testsuite>
+    <testsuite name="Extractors">
+      <directory>tests/Extractors</directory>
+    </testsuite>
+    <testsuite name="Graph">
+      <directory>tests/Graph</directory>
+    </testsuite>
+    <testsuite name="Helpers">
+      <directory>tests/Helpers</directory>
+    </testsuite>
+    <testsuite name="Kernels">
+      <directory>tests/Kernels</directory>
+    </testsuite>
+    <testsuite name="Loggers">
+      <directory>tests/Loggers</directory>
+    </testsuite>
+    <testsuite name="NeuralNet">
+      <directory>tests/NeuralNet</directory>
+    </testsuite>
+    <testsuite name="Persisters">
+      <directory>tests/Persisters</directory>
+    </testsuite>
+    <testsuite name="Regressors">
+      <directory>tests/Regressors</directory>
+    </testsuite>
+    <testsuite name="Serializers">
+      <directory>tests/Serializers</directory>
+    </testsuite>
+    <testsuite name="Specifications">
+      <directory>tests/Specifications</directory>
+    </testsuite>
+    <testsuite name="Strategies">
+      <directory>tests/Strategies</directory>
+    </testsuite>
+    <testsuite name="Tokenizers">
+      <directory>tests/Tokenizers</directory>
+    </testsuite>
+    <testsuite name="Traits">
+      <directory>tests/Traits</directory>
+    </testsuite>
+    <testsuite name="Transformers">
+      <directory>tests/Transformers</directory>
+    </testsuite>
+  </testsuites>
+  <php>
+    <env name="ENV" value="testing"/>
+    <ini name="memory_limit" value="1G"/>
+  </php>
+</phpunit>

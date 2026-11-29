@@ -1,0 +1,56 @@
+name: "Code Checks"
+
+on: [push, pull_request]
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  Build:
+    name: PHP ${{ matrix.php-versions }} on ${{ matrix.operating-system }}
+    runs-on: ${{ matrix.operating-system }}
+    strategy:
+      fail-fast: false
+      matrix:
+        operating-system: [ubuntu-latest]
+        php-versions: ['8.3', '8.4', '8.5']
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php-versions }}
+          tools: composer, pecl
+          extensions: svm, mbstring, gd, fileinfo, swoole
+          ini-values: memory_limit=-1
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y gfortran liblapack-dev libopenblas-dev liblapacke-dev unzip build-essential
+
+      - name: Install PIE
+        run: |
+          curl -fL --output /tmp/pie.phar https://github.com/php/pie/releases/latest/download/pie.phar
+          sudo mv /tmp/pie.phar /usr/local/bin/pie
+          sudo chmod +x /usr/local/bin/pie
+
+      - name: Install Extensions
+        run: sudo pie install rubix/tensor_ext:^4.1
+
+      - name: Validate composer.json
+        run: composer validate
+
+      - name: Install Dependencies
+        run: composer install
+
+      - name: Static Analysis
+        run: composer analyze
+
+      - name: Unit Tests
+        run: composer test
+
+      - name: Check Coding Style
+        run: composer check
