@@ -55,7 +55,7 @@ if (empty($_SESSION['csrf_token'])) {
 
 /*
 ========================================================
-PROCESS PAYROLL APPROVAL
+PROCESS PAYROLL APPROVAL / REJECTION
 ========================================================
 */
 
@@ -67,70 +67,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $submittedToken = $_POST['csrf_token'] ?? '';
 
     if (!hash_equals($_SESSION['csrf_token'], $submittedToken)) {
+
         $errorMessage = "Invalid security token. Please refresh the page.";
+
     } else {
 
         $periodId = (int)($_POST['period_id'] ?? 0);
+        $currentUserId = (int)$_SESSION['user_id'];
 
         /*
+        ================================================
         APPROVE INDIVIDUAL PAYROLL
+        ================================================
         */
 
         if (isset($_POST['approve_individual'])) {
 
             $payrollId = (int)($_POST['payroll_id'] ?? 0);
 
-            $stmt = $conn->prepare("
-                UPDATE payroll_records
-                SET payroll_status = 'Approved',
-                    approved_by = ?,
-                    approved_at = NOW()
-                WHERE payroll_id = ?
-                  AND payroll_period_id = ?
-                  AND payroll_status = 'Reviewed'
-            ");
+            if ($payrollId <= 0 || $periodId <= 0) {
 
-            if ($stmt) {
+                $errorMessage = "Invalid payroll record.";
 
-                $stmt->bind_param(
-                    "iii",
-                    $currentUserId,
-                    $payrollId,
-                    $periodId
-                );
-
-                $stmt->execute();
-
-                if ($stmt->affected_rows > 0) {
-
-                    approval_log(
-                        'UPDATE',
-                        'Payroll Approval',
-                        $payrollId,
-                        'Approved individual payroll record.'
-                    );
-
-                    $successMessage = "Payroll record successfully approved.";
-
-                } else {
-                    $errorMessage = "The payroll record is no longer available for approval.";
-                }
-
-                $stmt->close();
-
-            } else {
-                $errorMessage = "Unable to process the payroll approval.";
-            }
-        }
-
-        /*
-        APPROVE ALL REVIEWED PAYROLL
-        */
-
-        if (isset($_POST['approve_all'])) {
-
-            if ($periodId <= 0) {
-                $errorMessage = "Please select a payroll period.";
             } else {
 
                 $conn->begin_transaction();
@@ -140,10 +98,114 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt = $conn->prepare("
                         UPDATE payroll_records
                         SET payroll_status = 'Approved',
+                            workflow_status = 'Approved',
+                            approved_by = ?,
+                            approved_at = NOW(),
+                            reviewed_by = COALESCE(reviewed_by, ?),
+                            reviewed_at = COALESCE(reviewed_at, NOW())
+                        WHERE payroll_id = ?
+                          AND payroll_period_id = ?
+                          AND payroll_status = 'Reviewed'
+                          AND workflow_status = 'Pending Approval'
+                    ");
+
+                    if (!$stmt) {
+                        throw new Exception("Unable to prepare approval query.");
+                    }
+
+                    $stmt->bind_param(
+                        "iiii",
+                        $currentUserId,
+                        $currentUserId,
+                        $payrollId,
+                        $periodId
+                    );
+
+                    $stmt->execute();
+
+                    if ($stmt->affected_rows <= 0) {
+                        throw new Exception(
+                            "This payroll is no longer pending approval."
+                        );
+                    }
+
+                    $stmt->close();
+
+                    // Approval history
+                    $historyStmt = $conn->prepare("
+                        INSERT INTO payroll_approval_history
+                        (
+                            payroll_period_id,
+                            action,
+                            performed_by,
+                            action_date,
+                            remarks
+                        )
+                        VALUES (?, 'Approved', ?, NOW(), ?)
+                    ");
+
+                    if (!$historyStmt) {
+                        throw new Exception("Unable to record approval history.");
+                    }
+
+                    $remarks = "Individual payroll record ID {$payrollId} approved.";
+
+                    $historyStmt->bind_param(
+                        "iis",
+                        $periodId,
+                        $currentUserId,
+                        $remarks
+                    );
+
+                    $historyStmt->execute();
+                    $historyStmt->close();
+
+                    $conn->commit();
+
+                    approval_log(
+                        'UPDATE',
+                        'Payroll Approval',
+                        $payrollId,
+                        'Approved payroll record ID ' . $payrollId . '.'
+                    );
+
+                    $successMessage = "Payroll successfully approved.";
+
+                } catch (Throwable $e) {
+
+                    $conn->rollback();
+                    $errorMessage = $e->getMessage();
+                }
+            }
+        }
+
+        /*
+        ================================================
+        APPROVE ALL SUBMITTED PAYROLL
+        ================================================
+        */
+
+        if (isset($_POST['approve_all'])) {
+
+            if ($periodId <= 0) {
+
+                $errorMessage = "Please select a payroll period.";
+
+            } else {
+
+                $conn->begin_transaction();
+
+                try {
+
+                    $stmt = $conn->prepare("
+                        UPDATE payroll_records
+                        SET payroll_status = 'Approved',
+                            workflow_status = 'Approved',
                             approved_by = ?,
                             approved_at = NOW()
                         WHERE payroll_period_id = ?
                           AND payroll_status = 'Reviewed'
+                          AND workflow_status = 'Pending Approval'
                     ");
 
                     if (!$stmt) {
@@ -163,16 +225,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $stmt->close();
 
                     if ($approvedCount <= 0) {
-                        throw new Exception("There are no reviewed payroll records to approve.");
+                        throw new Exception(
+                            "There are no submitted payroll records awaiting approval."
+                        );
                     }
 
-                    /*
-                    UPDATE PAYROLL PERIOD STATUS
+                    // Approval history
+                    $historyStmt = $conn->prepare("
+                        INSERT INTO payroll_approval_history
+                        (
+                            payroll_period_id,
+                            action,
+                            performed_by,
+                            action_date,
+                            remarks
+                        )
+                        VALUES (?, 'Approved', ?, NOW(), ?)
+                    ");
 
-                    If all payroll records for this period are Approved,
-                    mark the period as Completed.
-                    */
+                    if (!$historyStmt) {
+                        throw new Exception("Unable to record approval history.");
+                    }
 
+                    $remarks = "Approved {$approvedCount} payroll records.";
+
+                    $historyStmt->bind_param(
+                        "iis",
+                        $periodId,
+                        $currentUserId,
+                        $remarks
+                    );
+
+                    $historyStmt->execute();
+                    $historyStmt->close();
+
+                    // Check period completion
                     $periodStatusStmt = $conn->prepare("
                         SELECT
                             COUNT(*) AS total_records,
@@ -188,20 +275,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ");
 
                     if (!$periodStatusStmt) {
-                        throw new Exception("Unable to check payroll period status.");
+                        throw new Exception("Unable to check payroll period.");
                     }
 
                     $periodStatusStmt->bind_param("i", $periodId);
                     $periodStatusStmt->execute();
 
-                    $statusResult = $periodStatusStmt->get_result()->fetch_assoc();
+                    $statusResult = $periodStatusStmt
+                        ->get_result()
+                        ->fetch_assoc();
 
                     $periodStatusStmt->close();
 
                     $totalRecords = (int)$statusResult['total_records'];
                     $approvedRecords = (int)$statusResult['approved_records'];
 
-                    if ($totalRecords > 0 && $totalRecords === $approvedRecords) {
+                    if (
+                        $totalRecords > 0
+                        && $totalRecords === $approvedRecords
+                    ) {
 
                         $updatePeriodStmt = $conn->prepare("
                             UPDATE payroll_periods
@@ -210,13 +302,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         ");
 
                         if (!$updatePeriodStmt) {
-                            throw new Exception("Unable to update payroll period status.");
+                            throw new Exception("Unable to update payroll period.");
                         }
 
                         $updatePeriodStmt->bind_param("i", $periodId);
                         $updatePeriodStmt->execute();
                         $updatePeriodStmt->close();
-
                     }
 
                     $conn->commit();
@@ -225,21 +316,131 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'UPDATE',
                         'Payroll Approval',
                         $periodId,
-                        'Approved ' . $approvedCount . ' payroll records for payroll period ID ' . $periodId . '.'
+                        "Approved {$approvedCount} payroll records for period ID {$periodId}."
                     );
 
-                    $successMessage = $approvedCount . " payroll record(s) successfully approved.";
+                    $successMessage =
+                        "{$approvedCount} payroll record(s) successfully approved.";
 
                 } catch (Throwable $e) {
 
                     $conn->rollback();
+                    $errorMessage = $e->getMessage();
+                }
+            }
+        }
 
+        /*
+        ================================================
+        REJECT SUBMITTED PAYROLL
+        ================================================
+        */
+
+        if (isset($_POST['reject_all'])) {
+
+            $rejectionReason = trim(
+                $_POST['rejection_reason'] ?? ''
+            );
+
+            if ($periodId <= 0) {
+
+                $errorMessage = "Invalid payroll period.";
+
+            } elseif ($rejectionReason === '') {
+
+                $errorMessage = "Rejection reason is required.";
+
+            } else {
+
+                $conn->begin_transaction();
+
+                try {
+
+                    $stmt = $conn->prepare("
+                        UPDATE payroll_records
+                        SET workflow_status = 'Rejected',
+                            rejected_by = ?,
+                            rejected_at = NOW(),
+                            rejection_reason = ?,
+                            payroll_status = 'Draft',
+                            remarks = ?
+                        WHERE payroll_period_id = ?
+                          AND payroll_status = 'Reviewed'
+                          AND workflow_status = 'Pending Approval'
+                    ");
+
+                    if (!$stmt) {
+                        throw new Exception("Unable to prepare rejection query.");
+                    }
+
+                    $stmt->bind_param(
+                        "issi",
+                        $currentUserId,
+                        $rejectionReason,
+                        $rejectionReason,
+                        $periodId
+                    );
+
+                    $stmt->execute();
+
+                    $rejectedCount = $stmt->affected_rows;
+
+                    $stmt->close();
+
+                    if ($rejectedCount <= 0) {
+                        throw new Exception(
+                            "There are no submitted payroll records to reject."
+                        );
+                    }
+
+                    $historyStmt = $conn->prepare("
+                        INSERT INTO payroll_approval_history
+                        (
+                            payroll_period_id,
+                            action,
+                            performed_by,
+                            action_date,
+                            remarks
+                        )
+                        VALUES (?, 'Rejected', ?, NOW(), ?)
+                    ");
+
+                    if (!$historyStmt) {
+                        throw new Exception("Unable to record rejection history.");
+                    }
+
+                    $historyStmt->bind_param(
+                        "iis",
+                        $periodId,
+                        $currentUserId,
+                        $rejectionReason
+                    );
+
+                    $historyStmt->execute();
+                    $historyStmt->close();
+
+                    $conn->commit();
+
+                    approval_log(
+                        'UPDATE',
+                        'Payroll Approval',
+                        $periodId,
+                        "Rejected {$rejectedCount} payroll records. Reason: {$rejectionReason}"
+                    );
+
+                    $successMessage =
+                        "{$rejectedCount} payroll record(s) rejected.";
+
+                } catch (Throwable $e) {
+
+                    $conn->rollback();
                     $errorMessage = $e->getMessage();
                 }
             }
         }
     }
 }
+
 
 /*
 ========================================================
@@ -327,8 +528,9 @@ if ($selectedPeriodId > 0) {
         FROM payroll_records pr
         INNER JOIN employees e
             ON e.employee_id = pr.employee_id
-        WHERE pr.payroll_period_id = ?
-          AND pr.payroll_status = 'Reviewed'
+            WHERE pr.payroll_period_id = ?
+            AND pr.payroll_status = 'Reviewed'
+            AND pr.workflow_status = 'Pending Approval'
         ORDER BY e.last_name, e.first_name
     ");
 
@@ -365,7 +567,8 @@ if ($selectedPeriodId > 0) {
         SELECT COUNT(*) AS total
         FROM payroll_records
         WHERE payroll_period_id = ?
-          AND payroll_status = 'Approved'
+        AND payroll_status = 'Approved'
+        AND workflow_status = 'Approved'
     ");
 
     if ($countStmt) {
@@ -720,17 +923,32 @@ include '../includes/header.php';
 
                     </h5>
 
+
                     <?php if ($employeeCount > 0): ?>
 
-                        <button type="button"
-                                class="btn btn-success"
-                                data-bs-toggle="modal"
-                                data-bs-target="#approveAllModal">
+                        <div class="d-flex flex-wrap gap-2">
 
-                            <i class="bi bi-check-circle me-1"></i>
-                            Approve All Reviewed Payroll
+                            <button type="button"
+                                    class="btn btn-danger"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#rejectAllModal">
 
-                        </button>
+                                <i class="bi bi-x-circle me-1"></i>
+                                Reject Submission
+
+                            </button>
+
+                            <button type="button"
+                                    class="btn btn-success"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#approveAllModal">
+
+                                <i class="bi bi-check-circle me-1"></i>
+                                Approve All Reviewed Payroll
+
+                            </button>
+
+                        </div>
 
                     <?php endif; ?>
 
@@ -1534,33 +1752,6 @@ include '../includes/header.php';
 
                         <div class="modal-footer">
 
-                            <form method="POST"
-                                  class="me-auto">
-
-                                <input type="hidden"
-                                       name="csrf_token"
-                                       value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
-
-                                <input type="hidden"
-                                       name="period_id"
-                                       value="<?= $selectedPeriodId ?>">
-
-                                <input type="hidden"
-                                       name="payroll_id"
-                                       value="<?= $payrollId ?>">
-
-                                <button type="submit"
-                                        name="approve_individual"
-                                        class="btn btn-success"
-                                        onclick="return confirm('Approve payroll for <?= htmlspecialchars(addslashes($employeeName)) ?>?');">
-
-                                    <i class="bi bi-check-circle me-1"></i>
-                                    Approve Payroll
-
-                                </button>
-
-                            </form>
-
                             <button type="button"
                                     class="btn btn-secondary"
                                     data-bs-dismiss="modal">
@@ -1664,6 +1855,101 @@ include '../includes/header.php';
                         </form>
 
                     </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- REJECT PAYROLL SUBMISSION MODAL -->
+
+        <div class="modal fade"
+            id="rejectAllModal"
+            tabindex="-1">
+
+            <div class="modal-dialog modal-dialog-centered">
+
+                <div class="modal-content">
+
+                    <div class="modal-header bg-danger text-white">
+
+                        <h5 class="modal-title fw-bold">
+
+                            Reject Payroll Submission
+
+                        </h5>
+
+                        <button type="button"
+                                class="btn-close btn-close-white"
+                                data-bs-dismiss="modal">
+
+                        </button>
+
+                    </div>
+
+                    <form method="POST">
+
+                        <div class="modal-body">
+
+                            <p>
+                                Are you sure you want to reject this payroll submission?
+                            </p>
+
+                            <div class="alert alert-warning">
+
+                                <strong><?= $employeeCount ?></strong>
+                                payroll record(s) will be returned to Payroll Staff.
+
+                            </div>
+
+                            <label class="form-label fw-semibold">
+                                Rejection Reason
+                            </label>
+
+                            <textarea name="rejection_reason"
+                                    class="form-control"
+                                    rows="4"
+                                    required
+                                    placeholder="Explain why this payroll submission is rejected..."></textarea>
+
+                            <small class="text-muted">
+                                Payroll Staff will be able to read this reason and correct the payroll.
+                            </small>
+
+                        </div>
+
+                        <div class="modal-footer">
+
+                            <button type="button"
+                                    class="btn btn-secondary"
+                                    data-bs-dismiss="modal">
+
+                                Cancel
+
+                            </button>
+
+                            <input type="hidden"
+                                name="csrf_token"
+                                value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>">
+
+                            <input type="hidden"
+                                name="period_id"
+                                value="<?= $selectedPeriodId ?>">
+
+                            <button type="submit"
+                                    name="reject_all"
+                                    class="btn btn-danger">
+
+                                <i class="bi bi-x-circle me-1"></i>
+                                Confirm Rejection
+
+                            </button>
+
+                        </div>
+
+                    </form>
 
                 </div>
 

@@ -5,31 +5,83 @@ session_start();
 
 require_once 'includes/auth.php';
 
+/* =====================================================
+   ROLE-BASED REDIRECTION
+===================================================== */
+
+function redirectByRole($role)
+{
+    switch ($role) {
+
+        case 'Administrator':
+            header("Location: dashboard.php");
+            exit;
+
+        case 'Payroll Staff':
+            header("Location: payroll_staff/dashboard.php");
+            exit;
+
+        case 'Employee':
+            header("Location: employee/dashboard.php");
+            exit;
+
+        default:
+            header("Location: login.php");
+            exit;
+    }
+}
+
+/* =====================================================
+   REDIRECT IF ALREADY LOGGED IN
+===================================================== */
+
 if (isset($_SESSION['user_id'])) {
-    header("Location: dashboard.php");
-    exit;
+
+    redirectByRole($_SESSION['role'] ?? '');
+
 }
 
 $error = "";
 
+/* =====================================================
+   LOGIN PROCESS
+===================================================== */
+
 if ($_SERVER["REQUEST_METHOD"] === "POST") {
+
+    /* =================================================
+       CSRF VALIDATION
+    ================================================== */
 
     if (
         !isset($_POST['csrf_token']) ||
         !isset($_SESSION['csrf_token']) ||
-        !hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'])
+        !hash_equals(
+            $_SESSION['csrf_token'],
+            $_POST['csrf_token']
+        )
     ) {
+
         $error = "Invalid request. Please refresh the page and try again.";
+
     } else {
 
         $username = trim($_POST['username'] ?? '');
         $password = $_POST['password'] ?? '';
+
+        /* =================================================
+           INPUT VALIDATION
+        ================================================== */
 
         if ($username === '' || $password === '') {
 
             $error = "Please enter your username and password.";
 
         } else {
+
+            /* =================================================
+               FETCH USER
+            ================================================== */
 
             $stmt = $conn->prepare("
                 SELECT
@@ -45,55 +97,105 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
                 LIMIT 1
             ");
 
-            $stmt->bind_param("s", $username);
-            $stmt->execute();
+            if (!$stmt) {
 
-            $result = $stmt->get_result();
+                $error = "A system error occurred. Please try again.";
 
-            if ($result->num_rows === 1) {
+            } else {
 
-                $user = $result->fetch_assoc();
+                $stmt->bind_param("s", $username);
+                $stmt->execute();
 
-                if (
-                    $user['account_status'] === 'Active' &&
-                    password_verify($password, $user['password'])
-                ) {
+                $result = $stmt->get_result();
 
-                    session_regenerate_id(true);
+                /* =================================================
+                   VERIFY USER
+                ================================================== */
 
-                    $_SESSION['user_id'] = $user['user_id'];
-                    $_SESSION['employee_id'] = $user['employee_id'];
-                    $_SESSION['full_name'] = $user['full_name'];
-                    $_SESSION['username'] = $user['username'];
-                    $_SESSION['role'] = $user['role'];
-                    $_SESSION['account_status'] = $user['account_status'];
+                if ($result->num_rows === 1) {
 
-                    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+                    $user = $result->fetch_assoc();
 
-                    $updateLogin = $conn->prepare("
-                        UPDATE users
-                        SET last_login = NOW()
-                        WHERE user_id = ?
-                    ");
+                    if (
+                        $user['account_status'] === 'Active' &&
+                        password_verify(
+                            $password,
+                            $user['password']
+                        )
+                    ) {
 
-                    $updateLogin->bind_param(
-                        "i",
-                        $user['user_id']
-                    );
+                        /* =================================================
+                           REGENERATE SESSION
+                        ================================================== */
 
-                    $updateLogin->execute();
-                    $updateLogin->close();
+                        session_regenerate_id(true);
 
-                    logActivity(
-                        $user['user_id'],
-                        'Login',
-                        'Authentication',
-                        $user['user_id'],
-                        'User logged into the system.'
-                    );
+                        /* =================================================
+                           SESSION DATA
+                        ================================================== */
 
-                    header("Location: dashboard.php");
-                    exit;
+                        $_SESSION['user_id'] = $user['user_id'];
+                        $_SESSION['employee_id'] = $user['employee_id'];
+                        $_SESSION['full_name'] = $user['full_name'];
+                        $_SESSION['username'] = $user['username'];
+                        $_SESSION['role'] = $user['role'];
+                        $_SESSION['account_status'] = $user['account_status'];
+
+                        $_SESSION['csrf_token'] = bin2hex(
+                            random_bytes(32)
+                        );
+
+                        /* =================================================
+                           UPDATE LAST LOGIN
+                        ================================================== */
+
+                        $updateLogin = $conn->prepare("
+                            UPDATE users
+                            SET last_login = NOW()
+                            WHERE user_id = ?
+                        ");
+
+                        if ($updateLogin) {
+
+                            $updateLogin->bind_param(
+                                "i",
+                                $user['user_id']
+                            );
+
+                            $updateLogin->execute();
+                            $updateLogin->close();
+
+                        }
+
+                        /* =================================================
+                           ACTIVITY LOG
+                        ================================================== */
+
+                        if (function_exists('logActivity')) {
+
+                            logActivity(
+                                $user['user_id'],
+                                'Login',
+                                'Authentication',
+                                $user['user_id'],
+                                'User logged into the system.'
+                            );
+
+                        }
+
+                        $stmt->close();
+
+                        /* =================================================
+                           ROLE-BASED REDIRECTION
+                        ================================================== */
+
+                        redirectByRole($user['role']);
+
+                    } else {
+
+                        $error = "Invalid username or password.";
+
+                    }
 
                 } else {
 
@@ -101,25 +203,33 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
                 }
 
-            } else {
-
-                $error = "Invalid username or password.";
+                $stmt->close();
 
             }
 
-            $stmt->close();
         }
+
     }
+
 }
 
+/* =====================================================
+   CSRF TOKEN GENERATION
+===================================================== */
+
 if (!isset($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
+    $_SESSION['csrf_token'] = bin2hex(
+        random_bytes(32)
+    );
+
 }
 
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
 
     <meta charset="UTF-8">
@@ -174,8 +284,15 @@ if (!isset($_SESSION['csrf_token'])) {
                     <?php if ($error !== ''): ?>
 
                         <div class="alert alert-danger small">
+
                             <i class="bi bi-exclamation-circle me-2"></i>
-                            <?= htmlspecialchars($error) ?>
+
+                            <?= htmlspecialchars(
+                                $error,
+                                ENT_QUOTES,
+                                'UTF-8'
+                            ) ?>
+
                         </div>
 
                     <?php endif; ?>
@@ -185,7 +302,11 @@ if (!isset($_SESSION['csrf_token'])) {
                         <input
                             type="hidden"
                             name="csrf_token"
-                            value="<?= htmlspecialchars($_SESSION['csrf_token']) ?>"
+                            value="<?= htmlspecialchars(
+                                $_SESSION['csrf_token'],
+                                ENT_QUOTES,
+                                'UTF-8'
+                            ) ?>"
                         >
 
                         <div class="mb-3">
@@ -242,8 +363,11 @@ if (!isset($_SESSION['csrf_token'])) {
                             type="submit"
                             class="btn btn-primary w-100"
                         >
+
                             <i class="bi bi-box-arrow-in-right me-2"></i>
+
                             Sign In
+
                         </button>
 
                     </form>
@@ -253,7 +377,9 @@ if (!isset($_SESSION['csrf_token'])) {
             </div>
 
             <div class="text-center mt-3 text-muted small">
+
                 &copy; <?= date('Y') ?> MPMPC
+
             </div>
 
         </div>
@@ -267,4 +393,5 @@ if (!isset($_SESSION['csrf_token'])) {
 </script>
 
 </body>
+
 </html>
